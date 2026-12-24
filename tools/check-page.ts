@@ -53,6 +53,35 @@ try {
 
     const t = m.test.atChosen, wd = m.words.atChosen
     const headline = (await page.textContent('#headline'))!.trim()
+    /*
+     * And it is a headline somebody can see.
+     *
+     * `textContent` includes text nobody gets: the auditor passed `hidden`,
+     * an inline `display: none`, `opacity: 0`, an off-screen position and a
+     * stylesheet rule `#headline { display: none }` through every check on
+     * 2026-12-24, and the stylesheet rule through this gate's full browser run
+     * as well, because the sentence was in the DOM and the gates compared the
+     * sentence. The markup checks refuse the attribute forms before a browser
+     * starts; this is the one that sees a rule in a stylesheet.
+     */
+    const seenHeadline = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('#headline')
+      if (el === null) return { there: false, why: 'there is no #headline' }
+      const s = getComputedStyle(el)
+      const r = el.getBoundingClientRect()
+      if (s.display === 'none') return { there: false, why: 'display is none' }
+      if (s.visibility !== 'visible') return { there: false, why: `visibility is ${s.visibility}` }
+      if (Number(s.opacity) < 0.1) return { there: false, why: `opacity is ${s.opacity}` }
+      if (r.width < 1 || r.height < 1) return { there: false, why: `its box is ${Math.round(r.width)} by ${Math.round(r.height)}` }
+      if (r.right < 0 || r.left > document.documentElement.clientWidth) return { there: false, why: 'it is outside the page' }
+      if ((el.textContent ?? '').trim() !== (el.innerText ?? '').trim()) {
+        return { there: false, why: 'its text is in the DOM and not in what a reader gets' }
+      }
+      return { there: true, why: '' }
+    })
+    if (!seenHeadline.there) {
+      expect(false, `${at}: the headline is in the markup and not on the screen: ${seenHeadline.why}`)
+    }
     const want = `An entity guard lets a semantic cache cut ${pct(t.digits.billCut)} of the bill instead of ${pct(t.plain.billCut)}, until the questions name a product or a country: then it serves ${fmt(wd.digits.wrong)} wrong answers in ${fmt(m.streams.words.requests)}.`
     expect(headline === want, `${at}: the headline reads "${headline}", the measurement says "${want}"`)
 
