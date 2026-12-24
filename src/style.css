@@ -49,10 +49,31 @@ textarea { width: 100%; background: var(--ink-0); color: var(--paper); border: 1
 .how li { margin: 0.5rem 0; }
 .how b { color: var(--paper); font-weight: 600; }
 .foot { margin-top: 4rem; color: var(--faint); font-size: 0.8rem; }
-.foot a { color: var(--dim); }
+/*
+ * The link to the repository is the line box of its text, 15 pixels tall at
+ * 390 and 16 at 1280, because an inline link has no height of its own. The
+ * padding is vertical and the link stays inline, which is the whole of the
+ * fix: an inline box's vertical padding is painted and hit tested but does not
+ * enter the line box, so the footer keeps its 39.66 at 390 and 21.77 at 1280
+ * and the text keeps its exact position, while a press reaches 24.59 and 26.53
+ * of it, past the 24 of WCAG 2.5.8 AA.
+ *
+ * BH3-A2: display: inline-block was the first answer and it was wrong. It took
+ * the link to 29.42 and 32.30, which passes, and grew the footer to 49.25 and
+ * 32.30 while pushing the text down about five pixels. The claim next to it,
+ * that the padding moved no line, was false and was measured only after the
+ * auditor said so.
+ */
+.foot a { color: var(--dim); padding: 0.3rem 0; }
 @media (max-width: 560px) { .stat .n { font-size: 2rem; } }
 .controls { display: grid; gap: 0.6rem; margin-bottom: 1.2rem; }
 input[type='range'] { width: 100%; accent-color: var(--flame-1); }
+/*
+ * BH-3. The whole track accepts the press, so the track is the target. Measured
+ * at 390px this was a 16px box against the 24px of WCAG 2.5.8 AA. On the input,
+ * not on the thumb: the look does not change, only the area that can be hit.
+ */
+input[type='range'] { height: 24px; }
 input[type='text'] { width: 100%; background: var(--ink-0); color: var(--paper); border: 1px solid var(--edge-control); border-radius: 3px; padding: 0.7rem 0.85rem; font: 1rem ui-monospace, Consolas, monospace; }
 output { color: var(--flame-0); margin-left: 0.5rem; }
 .chart { margin: 1.4rem 0 0; }
