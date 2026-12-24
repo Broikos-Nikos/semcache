@@ -19,7 +19,8 @@
     "check:page": "tsx tools/check-page.ts",
     "check:capture": "tsx tools/check-capture.ts",
     "capture": "tsx tools/capture.ts",
-    "verify": "tsx tools/verify.ts"
+    "verify": "tsx tools/verify.ts",
+    "check:targets": "tsx tools/check-targets.ts"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",

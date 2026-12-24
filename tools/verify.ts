@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process'
 import { browserReady } from './preflight.ts'
 import { serve } from './serve.ts'
 
-const GATES = ['check:page', 'check:capture']
+const GATES = ['check:page', 'check:capture', 'check:targets']
 
 await browserReady()
 const server = await serve()
