@@ -45,8 +45,22 @@ const quoted = (rows: { request: string; cached: string; score: number }[], ask:
   rows.some((s) => s.request.toLowerCase().includes(ask) && s.cached.toLowerCase().includes(got) && (score === undefined || s.score.toFixed(3) === score))
 const fails = [
   ...readmeClaims.filter((x) => !readme.includes(x)).map((x) => `README does not say: "${x}"`),
-  ...(html.includes(headline.replace(/^An entity guard/, 'An entity guard')) ? [] : [`index.html does not carry the headline: "${headline}"`]),
 ]
+/*
+ * And the h1 itself, by equality. The sentence is in the meta tags too, so
+ * `html.includes(headline)` was satisfied by those while the h1 shipped empty,
+ * and would be satisfied again by a figure typed into the h1 alone. The `<em>`
+ * the page writes around one number is stripped before comparing, because the
+ * markup carries it and the gate's sentence does not.
+ */
+const shippedH1 = (() => {
+  const m1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)
+  return m1 === null ? null : m1[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+})()
+if (shippedH1 === null) fails.push('index.html has no h1, so the page ships no headline to a reader without javascript')
+else if (shippedH1 === '') fails.push('index.html ships an empty h1, so a reader without javascript has no headline')
+else if (shippedH1 !== headline) fails.push(`the h1 in index.html says\n      "${shippedH1}"\n      and the measurement says\n      "${headline}"`)
+
 if (!readme.includes('"where is my refund for order 1160" was answered with the stored reply to "where is my order 1160", at a similarity of 0.680') || !quoted(t.digits.samples, 'where is my refund for order 1160', 'where is my order 1160', '0.680'))
   fails.push('the refund example the README quotes is not one the measurement recorded, at that similarity')
 if (!readme.includes('"how much is the pine desk" is answered with the stored price of the oak desk') || !quoted(w.digits.samples, 'how much is the pine desk', 'oak desk'))
