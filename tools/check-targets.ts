@@ -84,22 +84,23 @@ const browser = await chromium.launch()
 try {
   for (const viewport of SIZES) {
     const page = await browser.newPage({ viewport })
+    /*
+     * tsx compiles this file with esbuild's keep-names on, which rewrites every
+     * function in it into a call to an `__name` helper esbuild defines at the
+     * top of the module. The bodies below are serialised and run inside the
+     * page, where that helper is not in scope, so this gate died on
+     * `ReferenceError: __name is not defined` before it measured anything.
+     *
+     * A string is handed over verbatim rather than compiled, and an init script
+     * runs before any of the page's own and survives a navigation, so the
+     * helper is there whatever the page does. The other two copies of this gate
+     * are plain .mjs, are not compiled, and do not need it.
+     */
+    await page.addInitScript('globalThis.__name = globalThis.__name || function (f) { return f }')
     await page.goto(url, { waitUntil: 'networkidle' })
     /* main.ts writes every figure, and the controls sit beside what it writes,
        so a measurement before the readout exists is of a page still moving. */
     await page.waitForSelector('#readout .stat', { timeout: 60_000 })
-
-    /*
-     * tsx compiles this file with esbuild's keep-names on, which rewrites every
-     * function in it into a call to an `__name` helper that esbuild defines at
-     * the top of the module. The body below is serialised and run inside the
-     * page, where that helper is not in scope, so the gate died on
-     * `ReferenceError: __name is not defined` before it measured anything. A
-     * string is handed to evaluate verbatim rather than compiled, so this one
-     * line defines the helper in the page. The other two copies of this gate
-     * are plain .mjs, are not compiled, and do not need it.
-     */
-    await page.evaluate('globalThis.__name = globalThis.__name || function (f) { return f }')
 
     const seen = await page.evaluate(
       ([selector, min]: [string, number]) => {
@@ -224,6 +225,57 @@ try {
       console.log(
         `  ok      ${viewport.width}x${viewport.height}  ${seen.length} control${seen.length === 1 ? '' : 's'}, the smallest ${smallest.what} at ${smallest.w} wide and ${smallest.span} of press`,
       )
+    }
+
+    /*
+     * BH3-B1. Everything above hit tests: it asks the document what is at a
+     * point, which is what a press would reach. That is not the same as a
+     * press. `preventDefault` on `pointerdown` and `mousedown` leaves every
+     * hit test exactly as it was and stops the control moving, and the gate
+     * above passes it at 24.98 while a real press moves nothing.
+     *
+     * So the range inputs, which are the controls this page is about, get a
+     * real one: the value is set to its minimum, the mouse is clicked three
+     * quarters of the way along at half a pixel inside the top edge and again
+     * inside the bottom edge, and the value has to move both times. The two
+     * edges rather than every row, because this is a real click and the rows
+     * are already covered by the span above.
+     *
+     * Links do not get one. A real press on a link navigates, and a gate that
+     * leaves the page cannot go on measuring it; their target is the hit test
+     * and the size of the box, which is what WCAG 2.5.8 is about.
+     */
+    const ranges = page.locator("input[type='range']")
+    const rangeCount = await ranges.count()
+    for (let i = 0; i < rangeCount; i++) {
+      const el = ranges.nth(i)
+      await el.scrollIntoViewIfNeeded()
+      const box = await el.boundingBox()
+      if (!box) {
+        fail(`at ${viewport.width}x${viewport.height} the range input has no box to press`)
+        continue
+      }
+      const name = await el.evaluate((n) => n.id || n.getAttributeNames().find((a) => a.startsWith('data-')) || 'the range input')
+      const moves = async (dy: number) => {
+        await el.evaluate((n) => {
+          const input = n as HTMLInputElement
+          input.value = input.min || '0'
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        const before = await el.inputValue()
+        await page.mouse.click(box.x + box.width * 0.75, box.y + dy)
+        return (await el.inputValue()) !== before
+      }
+      const top = await moves(0.5)
+      const bottom = await moves(box.height - 0.5)
+      if (!top || !bottom) {
+        fail(
+          `at ${viewport.width}x${viewport.height}, a real press on ${name} does nothing at the ${top ? 'bottom' : 'top'} edge`,
+          'The hit test says the control is there and the press says it is not, which is what preventDefault on pointerdown looks like.',
+        )
+      } else {
+        console.log(`  ok      ${viewport.width}x${viewport.height}  a real press on ${name} moves it at both edges of the box`)
+      }
     }
     await page.close()
   }
